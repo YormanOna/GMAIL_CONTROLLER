@@ -4,6 +4,9 @@ from pathlib import Path
 import sys
 
 APP_DIR = Path(__file__).resolve().parent.parent
+API_DIR = Path(__file__).resolve().parent
+# Evita que app/api/config.py tape al paquete app/config/ si se ejecuta por ruta directa
+sys.path = [p for p in sys.path if p == "" or Path(p).resolve() != API_DIR]
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
