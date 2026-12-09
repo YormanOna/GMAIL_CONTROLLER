@@ -31,6 +31,7 @@ from config.settings import (
     SCOPES,
     TOKEN_FILE,
     resolve_credentials_file,
+    resolve_token_file,
 )
 
 _TRANSIENT_HTTP_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
@@ -206,8 +207,8 @@ class GmailService:
         return True, path, "Credenciales OAuth validas."
 
     def has_saved_token(self) -> bool:
-        """Indica si ya existe un token guardado en app/credentials/token.json."""
-        return TOKEN_FILE.exists()
+        """Indica si ya existe un token guardado en disco o via FINTRACK_TOKEN_JSON."""
+        return resolve_token_file().exists()
 
     def _build_credentials_client(self, credentials: Credentials) -> None:
         http = AuthorizedHttp(
@@ -239,8 +240,9 @@ class GmailService:
                 "detail": "No hay token OAuth guardado.",
             }
 
+        token_path = resolve_token_file()
         try:
-            credentials = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+            credentials = Credentials.from_authorized_user_file(str(token_path), SCOPES)
         except Exception:
             return {
                 "has_credentials_file": True,
@@ -378,8 +380,9 @@ class GmailService:
         credentials: Credentials | None = None
         auth_source = "oauth_nuevo"
 
-        if not force_reauth and TOKEN_FILE.exists():
-            credentials = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        token_path = resolve_token_file()
+        if not force_reauth and token_path.exists():
+            credentials = Credentials.from_authorized_user_file(str(token_path), SCOPES)
             auth_source = "token_guardado"
 
         if not credentials or not credentials.valid:
@@ -405,13 +408,14 @@ class GmailService:
 
         return {
             "credentials_path": str(cred_path),
-            "token_path": str(TOKEN_FILE),
+            "token_path": str(resolve_token_file()),
             "auth_source": auth_source,
         }
 
     def _save_token(self, credentials: Credentials) -> None:
-        TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        token_path = resolve_token_file()
+        token_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as token_file:
             os.fchmod(token_file.fileno(), 0o600)
             token_file.write(credentials.to_json())

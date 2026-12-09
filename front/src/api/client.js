@@ -31,7 +31,7 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
     throw new ApiClientError({
       status: 0,
       code: 'NETWORK_ERROR',
-      message: 'No se pudo conectar con la API local en 127.0.0.1:8000.',
+      message: 'No se pudo conectar con el servidor de FinTrack.',
     })
   }
 

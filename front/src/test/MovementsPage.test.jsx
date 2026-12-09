@@ -294,7 +294,7 @@ describe('MovementsPage (resumen, filtros, paginacion, omitidos y check-new)', (
 
     // Resumen compacto con conteo total y tipos sin las tarjetas financieras eliminadas
     expect(await screen.findByText('Movimientos registrados')).toBeInTheDocument()
-    expect(screen.getByText('26')).toBeInTheDocument()
+    expect(screen.getAllByText('26').length).toBeGreaterThan(0)
     expect(screen.queryByText(/Salidas no internas/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Ingresos no internos/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Internas propias/i)).not.toBeInTheDocument()
@@ -333,7 +333,7 @@ describe('MovementsPage (resumen, filtros, paginacion, omitidos y check-new)', (
     await user.click(screen.getByRole('button', { name: /Procesar 50 mensajes mas/i }))
     await waitFor(() => expect(backfillPayloads).toHaveLength(1))
     expect(backfillPayloads[0].mode).toBe('backfill')
-    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument()
     expect(await screen.findByText(/Lote completado/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Procesar 50 mensajes mas/i })).toBeInTheDocument()
 

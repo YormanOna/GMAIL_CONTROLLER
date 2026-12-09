@@ -1,10 +1,12 @@
-"""Contenedor e inyeccion de dependencias para los routers FastAPI (Fase 7.1)."""
+"""Contenedor e inyeccion de dependencias para los routers FastAPI (Fase 7)."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+import hashlib
 import hmac
 import threading
 import time
 from typing import Any, Callable
+from urllib.parse import urlparse
 
 from fastapi import Request
 
@@ -14,6 +16,39 @@ from banks import BankRegistry
 from services.gmail_service import GmailService
 from storage.database import SQLiteDatabase
 from storage.repositories.account_repo import AccountRepository, GmailAccountRecord
+
+SPA_SESSION_COOKIE = "fintrack_spa_session"
+
+
+def compute_spa_cookie_value(local_token: str) -> str:
+    """Deriva un token firmado HMAC para la cookie HttpOnly SameSite=Strict del mismo origen."""
+    return hmac.new(
+        local_token.encode("utf-8"),
+        b"fintrack-same-origin-spa",
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _extract_request_origin(request: Request) -> str | None:
+    origin = request.headers.get("Origin", "").strip()
+    if origin:
+        return origin.rstrip("/")
+    referer = request.headers.get("Referer", "").strip()
+    if referer:
+        parsed = urlparse(referer)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+    return None
+
+
+def _is_same_origin_browser_request(request: Request, container: "APIContainer") -> bool:
+    req_origin = _extract_request_origin(request)
+    if req_origin is None:
+        return True
+    expected_self = f"{request.url.scheme}://{request.url.netloc}".rstrip("/")
+    if req_origin == expected_self:
+        return True
+    return req_origin in {o.rstrip("/") for o in container.settings.cors_origins}
 
 
 @dataclass
@@ -107,16 +142,28 @@ def get_container(request: Request) -> APIContainer:
 
 
 def verify_local_token(request: Request) -> None:
-    """Exige `X-Local-Token` valido en cualquier operacion de escritura (POST/DELETE/PUT/PATCH)."""
+    """Exige `X-Local-Token` valido o cookie HttpOnly SameSite=Strict de mismo origen en escrituras."""
     container = get_container(request)
-    provided = request.headers.get("X-Local-Token", "").strip()
     expected = container.settings.local_token
-    if not provided or not expected or not hmac.compare_digest(provided, expected):
-        raise APIError(
-            401,
-            "UNAUTHORIZED",
-            "Se requiere una cabecera X-Local-Token valida para realizar modificaciones.",
-        )
+    provided = request.headers.get("X-Local-Token", "").strip()
+    if provided and expected and hmac.compare_digest(provided, expected):
+        return
+
+    if container.settings.static_dir is not None and expected:
+        cookie_val = request.cookies.get(SPA_SESSION_COOKIE, "").strip()
+        expected_cookie = compute_spa_cookie_value(expected)
+        if (
+            cookie_val
+            and hmac.compare_digest(cookie_val, expected_cookie)
+            and _is_same_origin_browser_request(request, container)
+        ):
+            return
+
+    raise APIError(
+        401,
+        "UNAUTHORIZED",
+        "Se requiere una cabecera X-Local-Token valida o sesion del mismo origen.",
+    )
 
 
 def resolve_account(

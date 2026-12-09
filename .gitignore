@@ -2,13 +2,22 @@
 .venv/
 venv/
 
+# Frontend y builds
+node_modules/
+front/dist/
+front/build/
+dist/
+build/
+
 # Credenciales y tokens
 credentials/
 credentials.json
 token.json
 client_secret*.json
+.local_api_token
 .env
 .env.*
+!.env.example
 
 # Archivos de Python
 __pycache__/

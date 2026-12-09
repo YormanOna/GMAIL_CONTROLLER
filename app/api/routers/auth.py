@@ -67,6 +67,12 @@ def auth_status(container: APIContainer = Depends(get_container)) -> AuthStatusR
     )
 
 
+def _resolve_frontend_root(container: APIContainer) -> str:
+    if container.settings.static_dir is not None and not container.settings.explicit_frontend_origin:
+        return ""
+    return container.settings.frontend_origin.rstrip("/")
+
+
 @router.get("/start", response_model=AuthStartResponse)
 def auth_start(
     request: Request,
@@ -98,8 +104,9 @@ def auth_start(
 
     _start_local_oauth_thread(container, force_reauth=True)
     if redirect:
+        front_root = _resolve_frontend_root(container)
         return RedirectResponse(
-            url=f"{container.settings.frontend_origin.rstrip('/')}/?auth=polling",
+            url=f"{front_root}/?auth=polling",
             status_code=302,
         )
     return AuthStartResponse(
@@ -119,7 +126,7 @@ def auth_callback(
     container: APIContainer = Depends(get_container),
 ):
     """Intercambia el codigo OAuth validando `state` anti-CSRF y redirige al frontend (?auth=ok|error)."""
-    front_root = container.settings.frontend_origin.rstrip("/")
+    front_root = _resolve_frontend_root(container)
 
     if error or not code or not state:
         if response_format == "json":
