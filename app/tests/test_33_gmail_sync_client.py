@@ -14,14 +14,15 @@ if str(APP_DIR) not in sys.path:
 from services.gmail_service import (
     GmailHistoryDelta,
     GmailMessagePage,
+    GmailRateLimitError,
     GmailService,
     GmailTransientError,
 )
 
 
-def _make_http_error(status: int, reason: str = "error") -> HttpError:
+def _make_http_error(status: int, reason: str = "error", body: bytes = b"{}") -> HttpError:
     resp = httplib2.Response({"status": str(status), "reason": reason})
-    return HttpError(resp, b"{}")
+    return HttpError(resp, body)
 
 
 class _FakeRequest:
@@ -280,6 +281,54 @@ class Subphase62GmailSyncClientTests(unittest.TestCase):
         self.assertEqual(ok_info["messages_total"], 120)
 
         self.assertIsNone(gmail.get_label_detail_or_none("Label_Gone"))
+
+    def test_http_403_quota_exceeded_retries_and_raises_rate_limit_and_chunks_batch(self) -> None:
+        sleeps: list[float] = []
+        quota_err = _make_http_error(
+            403,
+            "Quota exceeded",
+            b'{"error":{"message":"Quota exceeded for quota metric \'Total Query Cost\' and limit \'Units per minute per user\'"}}',
+        )
+        msg_res = _FakeMessagesResource(
+            pages={},
+            raw_items={"m_quota": [quota_err, quota_err, quota_err]},
+        )
+        gmail = GmailService(max_retries=2, retry_base_seconds=0.5, sleep_fn=sleeps.append)
+        gmail.service = _FakeGmailAPI(messages_res=msg_res)
+
+        with self.assertRaises(GmailRateLimitError):
+            gmail.get_message_raw("m_quota")
+        self.assertEqual(len(sleeps), 2)
+        self.assertGreaterEqual(sleeps[0], 2.0)
+
+        # Verificar que get_messages_raw_batch divide en sub-lotes de <= 10 peticiones
+        chunk_sizes: list[int] = []
+
+        class _FakeBatch:
+            def __init__(self) -> None:
+                self._items = []
+
+            def add(self, req, callback=None, request_id=None):
+                self._items.append((req, callback, request_id))
+
+            def execute(self):
+                chunk_sizes.append(len(self._items))
+                for _req, cb, rid in self._items:
+                    cb(rid, {"id": rid, "threadId": "t1", "raw": "abc"}, None)
+
+        class _FakeBatchAPI(_FakeGmailAPI):
+            def new_batch_http_request(self):
+                return _FakeBatch()
+
+        sleeps.clear()
+        batch_msg_res = _FakeMessagesResource(pages={}, raw_items={})
+        gmail_batch = GmailService(max_retries=1, retry_base_seconds=0.5, sleep_fn=sleeps.append)
+        gmail_batch.service = _FakeBatchAPI(messages_res=batch_msg_res)
+
+        out = gmail_batch.get_messages_raw_batch([f"id_{i}" for i in range(25)])
+        self.assertEqual(len(out), 25)
+        self.assertEqual(chunk_sizes, [10, 10, 5])
+        self.assertEqual(len(sleeps), 2)
 
 
 if __name__ == "__main__":

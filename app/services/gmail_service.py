@@ -35,6 +35,15 @@ from config.settings import (
 )
 
 _TRANSIENT_HTTP_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
+_GMAIL_QUOTA_ERROR_MARKERS = (
+    "ratelimitexceeded",
+    "userratelimitexceeded",
+    "quota exceeded",
+    "total query cost",
+    "units per minute",
+)
+_BATCH_HTTP_CHUNK_SIZE = 10
+_BATCH_CHUNK_PAUSE_SECONDS = 0.35
 
 
 class GmailTransientError(Exception):
@@ -79,8 +88,26 @@ def _extract_http_status(exc: Exception) -> int | None:
         return None
 
 
+def _is_rate_limit_exception(exc: Exception) -> bool:
+    status = _extract_http_status(exc)
+    if status == 429:
+        return True
+    if status == 403:
+        details = getattr(exc, "error_details", "") or ""
+        content = getattr(exc, "content", b"")
+        if isinstance(content, bytes):
+            content_text = content.decode("utf-8", errors="ignore")
+        else:
+            content_text = str(content or "")
+        haystack = f"{exc} {details} {content_text}".casefold()
+        return any(marker in haystack for marker in _GMAIL_QUOTA_ERROR_MARKERS)
+    return False
+
+
 def _is_transient_exception(exc: Exception) -> bool:
     if isinstance(exc, (TimeoutError, httplib2.HttpLib2Error, ConnectionError)):
+        return True
+    if _is_rate_limit_exception(exc):
         return True
     status = _extract_http_status(exc)
     if status is not None and status in _TRANSIENT_HTTP_STATUS_CODES:
@@ -157,12 +184,12 @@ class GmailService:
         self.retry_base_seconds = max(0.0, float(retry_base_seconds))
         self._sleep = sleep_fn or time.sleep
 
-    def _execute_with_retry(self, request_factory: Callable[[], Any]) -> Any:
-        """Ejecuta una llamada a Gmail API con backoff acotado ante errores transitorios."""
+    def _execute_callable_with_retry(self, fn: Callable[[], Any]) -> Any:
+        """Ejecuta una operacion contra Gmail API con backoff acotado ante 429/403-quota/5xx."""
         attempt = 0
         while True:
             try:
-                return request_factory().execute()
+                return fn()
             except RefreshError as exc:
                 raise GmailAuthExpiredError(
                     "La sesion de Google expiro o fue revocada; se requiere volver a autorizar."
@@ -174,18 +201,24 @@ class GmailService:
                     ) from exc
                 if not _is_transient_exception(exc):
                     raise
+                is_rate_limit = _is_rate_limit_exception(exc)
                 if attempt >= self.max_retries:
-                    if _extract_http_status(exc) == 429:
+                    if is_rate_limit:
                         raise GmailRateLimitError(
-                            f"Limite de tasa de Gmail (HTTP 429) tras {attempt + 1} intento(s)."
+                            f"Limite de tasa o cuota de Gmail tras {attempt + 1} intento(s)."
                         ) from exc
                     raise GmailTransientError(
                         f"Gmail API no respondio tras {attempt + 1} intento(s): {type(exc).__name__}"
                     ) from exc
-                delay = self.retry_base_seconds * (2 ** attempt)
+                base = max(self.retry_base_seconds, 2.0) if (is_rate_limit and self.retry_base_seconds > 0) else self.retry_base_seconds
+                delay = base * (2 ** attempt)
                 jitter = random.uniform(0.0, delay * 0.25) if delay > 0 else 0.0
                 self._sleep(delay + jitter)
                 attempt += 1
+
+    def _execute_with_retry(self, request_factory: Callable[[], Any]) -> Any:
+        """Ejecuta una solicitud de googleapiclient con backoff acotado ante errores transitorios."""
+        return self._execute_callable_with_retry(lambda: request_factory().execute())
 
     def check_credentials_file(self) -> tuple[bool, Path | None, str]:
         """Verifica si existe un archivo credentials.json valido."""
@@ -701,21 +734,21 @@ class GmailService:
         results_by_id: dict[str, dict[str, Any]] = {}
         retry_ids: list[str] = []
 
-        for offset in range(0, len(ids), 50):
-            chunk = ids[offset:offset + 50]
+        for offset in range(0, len(ids), _BATCH_HTTP_CHUNK_SIZE):
+            if offset > 0 and self.retry_base_seconds > 0:
+                self._sleep(_BATCH_CHUNK_PAUSE_SECONDS)
+
+            chunk = ids[offset:offset + _BATCH_HTTP_CHUNK_SIZE]
             batch = batch_factory()
 
             def _make_callback(target_id: str):
                 def _cb(request_id, response, exception):
                     if exception is not None:
-                        if _is_transient_exception(exception):
-                            retry_ids.append(target_id)
-                        elif _extract_http_status(exception) == 401:
+                        if _extract_http_status(exception) == 401:
                             raise GmailAuthExpiredError(
                                 "Token OAuth invalido o expirado durante descarga por lote."
                             ) from exception
-                        else:
-                            retry_ids.append(target_id)
+                        retry_ids.append(target_id)
                         return
                     if isinstance(response, dict):
                         results_by_id[target_id] = {
@@ -734,10 +767,12 @@ class GmailService:
             for mid in chunk:
                 req = self.service.users().messages().get(userId="me", id=mid, format="raw")
                 batch.add(req, callback=_make_callback(mid), request_id=mid)
-            batch.execute()
+            self._execute_callable_with_retry(batch.execute)
 
-        for mid in retry_ids:
+        for idx, mid in enumerate(retry_ids):
             if mid not in results_by_id:
+                if idx > 0 and self.retry_base_seconds > 0:
+                    self._sleep(0.25)
                 results_by_id[mid] = self.get_message_raw(mid)
 
         return [results_by_id[mid] for mid in ids if mid in results_by_id]
