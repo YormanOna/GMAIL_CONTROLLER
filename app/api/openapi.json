@@ -1,0 +1,3696 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FinTrack Local API",
+    "description": "API local de FinTrack para autenticacion Gmail, asociacion etiqueta-banco, consulta paginada de movimientos financieros y gestion de cuentas propias.",
+    "version": "4.7.5"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health Check",
+        "operationId": "health_check_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/status": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Auth Status",
+        "description": "Verifica token guardado y refresh silencioso; nunca llama a run_local_server.",
+        "operationId": "auth_status_api_auth_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/start": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Auth Start",
+        "description": "Inicia flujo OAuth web (state + PKCE) o flujo local en hilo si no hay redirect.",
+        "operationId": "auth_start_api_auth_start_get",
+        "parameters": [
+          {
+            "name": "redirect",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Redirect"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(web|local_server)$",
+              "default": "web",
+              "title": "Mode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStartResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Auth Callback",
+        "description": "Intercambia el codigo OAuth validando `state` anti-CSRF y redirige al frontend.",
+        "operationId": "auth_callback_api_auth_callback_get",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Code"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "State"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(redirect|json)$",
+              "default": "redirect",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/connect": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Auth Connect",
+        "description": "Conecta usando token guardado o inicia reautorizacion en hilo sin bloquear peticiones.",
+        "operationId": "auth_connect_api_auth_connect_post",
+        "parameters": [
+          {
+            "name": "force_reauth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force Reauth"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConnectResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gmail/labels": {
+      "get": {
+        "tags": [
+          "gmail"
+        ],
+        "summary": "List Gmail Labels",
+        "description": "Devuelve etiquetas personalizadas de Gmail (cacheado) cruzadas con mappings locales.",
+        "operationId": "list_gmail_labels_api_gmail_labels_get",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GmailLabelsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/banks": {
+      "get": {
+        "tags": [
+          "banks"
+        ],
+        "summary": "List Registered Banks",
+        "description": "Lista dinamicamente los bancos disponibles desde BankRegistry.",
+        "operationId": "list_registered_banks_api_banks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BanksListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mappings": {
+      "get": {
+        "tags": [
+          "banks"
+        ],
+        "summary": "List Mappings",
+        "operationId": "list_mappings_api_mappings_get",
+        "parameters": [
+          {
+            "name": "account_email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Email"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Active Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingsListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "banks"
+        ],
+        "summary": "Upsert Mapping",
+        "operationId": "upsert_mapping_api_mappings_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelMappingCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelMappingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mappings/{mapping_id}": {
+      "delete": {
+        "tags": [
+          "banks"
+        ],
+        "summary": "Deactivate Mapping",
+        "operationId": "deactivate_mapping_api_mappings__mapping_id__delete",
+        "parameters": [
+          {
+            "name": "mapping_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mapping Id"
+            }
+          },
+          {
+            "name": "account_email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Email"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "title": "Response Deactivate Mapping Api Mappings  Mapping Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "summary": "List Transactions",
+        "description": "Lista movimientos paginados estrictamente con limit/offset (orden fecha desc, id desc).",
+        "operationId": "list_transactions_api_transactions_get",
+        "parameters": [
+          {
+            "name": "account_email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Email"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "bank_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bank Code"
+            }
+          },
+          {
+            "name": "label_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Label Id"
+            }
+          },
+          {
+            "name": "transaction_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Transaction Type"
+            }
+          },
+          {
+            "name": "account_relationship",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Relationship"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionsPageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transactions/{transaction_id}": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "summary": "Get Transaction Detail",
+        "description": "Devuelve detalle completo del movimiento con texto limpio sanitizado bajo demanda.",
+        "operationId": "get_transaction_detail_api_transactions__transaction_id__get",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Transaction Id"
+            }
+          },
+          {
+            "name": "account_email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Email"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/summary": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "summary": "Get Summary",
+        "description": "Totales financieros exactos en Decimal serializados como texto (nunca float).",
+        "operationId": "get_summary_api_summary_get",
+        "parameters": [
+          {
+            "name": "account_email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Email"
+            }
+          },
+          {
+            "name": "bank_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bank Code"
+            }
+          },
+          {
+            "name": "label_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Label Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/emails/skipped": {
+      "get": {
+        "tags": [
+          "transactions"
+        ],
+        "summary": "List Skipped Emails",
+        "description": "Lista paginada de correos omitidos/no transaccionales (OTP siempre redactado).",
+        "operationId": "list_skipped_emails_api_emails_skipped_get",
+        "parameters": [
+          {
+            "name": "account_email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Email"
+            }
+          },
+          {
+            "name": "label_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Label Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkippedEmailsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/own-accounts": {
+      "get": {
+        "tags": [
+          "own-accounts"
+        ],
+        "summary": "List Own Accounts",
+        "operationId": "list_own_accounts_api_own_accounts_get",
+        "parameters": [
+          {
+            "name": "bank_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bank Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnAccountOut"
+                  },
+                  "title": "Response List Own Accounts Api Own Accounts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "own-accounts"
+        ],
+        "summary": "Create Own Account",
+        "operationId": "create_own_account_api_own_accounts_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnAccountCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAccountOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/own-cards": {
+      "get": {
+        "tags": [
+          "own-accounts"
+        ],
+        "summary": "List Own Cards",
+        "operationId": "list_own_cards_api_own_cards_get",
+        "parameters": [
+          {
+            "name": "bank_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bank Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnCardOut"
+                  },
+                  "title": "Response List Own Cards Api Own Cards Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "own-accounts"
+        ],
+        "summary": "Create Own Card",
+        "operationId": "create_own_card_api_own_cards_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnCardCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnCardOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/own-accounts/{bank_code}/complete": {
+      "post": {
+        "tags": [
+          "own-accounts"
+        ],
+        "summary": "Set Bank Own Accounts Complete",
+        "operationId": "set_bank_own_accounts_complete_api_own_accounts__bank_code__complete_post",
+        "parameters": [
+          {
+            "name": "bank_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bank Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankCompleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankProfileOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reconcile": {
+      "post": {
+        "tags": [
+          "own-accounts"
+        ],
+        "summary": "Reconcile Transactions",
+        "operationId": "reconcile_transactions_api_reconcile_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReconcileRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sync/jobs": {
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Start Sync Job",
+        "description": "Inicia un job en segundo plano con batch_size=50 fijo y lock atomico por etiqueta.",
+        "operationId": "start_sync_job_api_sync_jobs_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncJobCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "List Sync Jobs",
+        "description": "Lista paginada (limit/offset) de jobs recientes persistidos en SQLite.",
+        "operationId": "list_sync_jobs_api_sync_jobs_get",
+        "parameters": [
+          {
+            "name": "account_email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Email"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobsPageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sync/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Get Sync Job",
+        "operationId": "get_sync_job_api_sync_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sync/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Cancel Sync Job",
+        "description": "Solicita cancelacion cooperativa al terminar el bloque de 50 en curso.",
+        "operationId": "cancel_sync_job_api_sync_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncJobCancelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sync/check-new": {
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Check New Emails",
+        "description": "Verificacion incremental sincrona (historyId + fallback acotado a 100 msgs / 20s).\n\n- Usa un lock global no bloqueante: si ya hay un check-new en curso devuelve `in_progress=true`\n  sin apilar solicitudes.\n- Si una verificacion tarda mas que el intervalo de polling del front, el cliente debe esperar\n  la respuesta antes de programar la siguiente llamada (y pausar mientras exista un job activo).\n- Omite atomica y explicitamente etiquetas con job activo en curso (`JOB_ALREADY_RUNNING`).",
+        "operationId": "check_new_emails_api_sync_check_new_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SyncCheckNewRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncCheckNewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AuthConnectResponse": {
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "account_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Email"
+          },
+          "auth_source": {
+            "type": "string",
+            "title": "Auth Source"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connected",
+          "auth_source",
+          "detail"
+        ],
+        "title": "AuthConnectResponse"
+      },
+      "AuthStartResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "authorization_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization Url"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "detail"
+        ],
+        "title": "AuthStartResponse"
+      },
+      "AuthStatusResponse": {
+        "properties": {
+          "has_credentials_file": {
+            "type": "boolean",
+            "title": "Has Credentials File"
+          },
+          "has_saved_token": {
+            "type": "boolean",
+            "title": "Has Saved Token"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "needs_reauth": {
+            "type": "boolean",
+            "title": "Needs Reauth"
+          },
+          "account_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Email"
+          },
+          "auth_source": {
+            "type": "string",
+            "title": "Auth Source"
+          },
+          "oauth_flow_state": {
+            "type": "string",
+            "title": "Oauth Flow State",
+            "default": "IDLE"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "has_credentials_file",
+          "has_saved_token",
+          "connected",
+          "needs_reauth",
+          "auth_source",
+          "detail"
+        ],
+        "title": "AuthStatusResponse"
+      },
+      "BankCompleteRequest": {
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "complete"
+        ],
+        "title": "BankCompleteRequest"
+      },
+      "BankInfoOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          },
+          "default_currency": {
+            "type": "string",
+            "title": "Default Currency"
+          },
+          "supported_notification_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Supported Notification Types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "country",
+          "default_currency",
+          "supported_notification_types"
+        ],
+        "title": "BankInfoOut"
+      },
+      "BankProfileOut": {
+        "properties": {
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "own_accounts_complete": {
+            "type": "boolean",
+            "title": "Own Accounts Complete"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bank_code",
+          "own_accounts_complete",
+          "updated_at_utc"
+        ],
+        "title": "BankProfileOut"
+      },
+      "BanksListResponse": {
+        "properties": {
+          "banks": {
+            "items": {
+              "$ref": "#/components/schemas/BankInfoOut"
+            },
+            "type": "array",
+            "title": "Banks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "banks"
+        ],
+        "title": "BanksListResponse"
+      },
+      "CheckpointSummaryOut": {
+        "properties": {
+          "last_history_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last History Id"
+          },
+          "backfill_completed": {
+            "type": "boolean",
+            "title": "Backfill Completed",
+            "default": false
+          },
+          "last_sync_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Mode"
+          },
+          "last_sync_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Status"
+          },
+          "consecutive_failures": {
+            "type": "integer",
+            "title": "Consecutive Failures",
+            "default": 0
+          },
+          "next_retry_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Retry At Utc"
+          },
+          "last_synced_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At Utc"
+          },
+          "last_error_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error Summary"
+          }
+        },
+        "type": "object",
+        "title": "CheckpointSummaryOut"
+      },
+      "GmailLabelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "messages_total": {
+            "type": "integer",
+            "title": "Messages Total"
+          },
+          "messages_unread": {
+            "type": "integer",
+            "title": "Messages Unread"
+          },
+          "threads_total": {
+            "type": "integer",
+            "title": "Threads Total"
+          },
+          "mapped_bank_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapped Bank Code"
+          },
+          "label_mapping_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Mapping Id"
+          },
+          "backfill_completed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backfill Completed"
+          },
+          "last_synced_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "messages_total",
+          "messages_unread",
+          "threads_total"
+        ],
+        "title": "GmailLabelOut"
+      },
+      "GmailLabelsResponse": {
+        "properties": {
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/GmailLabelOut"
+            },
+            "type": "array",
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_email",
+          "cached",
+          "labels"
+        ],
+        "title": "GmailLabelsResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "db_ready": {
+            "type": "boolean",
+            "title": "Db Ready"
+          },
+          "interrupted_jobs_recovered": {
+            "type": "integer",
+            "title": "Interrupted Jobs Recovered",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "parser_version",
+          "db_ready"
+        ],
+        "title": "HealthResponse"
+      },
+      "LabelMappingCreateRequest": {
+        "properties": {
+          "label_id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Label Id"
+          },
+          "label_name": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Label Name"
+          },
+          "bank_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Bank Code"
+          },
+          "account_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Email"
+          },
+          "allow_bank_reassignment": {
+            "type": "boolean",
+            "title": "Allow Bank Reassignment",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label_id",
+          "label_name",
+          "bank_code"
+        ],
+        "title": "LabelMappingCreateRequest"
+      },
+      "LabelMappingOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "label_id": {
+            "type": "string",
+            "title": "Label Id"
+          },
+          "label_name": {
+            "type": "string",
+            "title": "Label Name"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "title": "Updated At Utc"
+          },
+          "checkpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckpointSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "label_id",
+          "label_name",
+          "bank_code",
+          "is_active",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "LabelMappingOut"
+      },
+      "MappingsListResponse": {
+        "properties": {
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/LabelMappingOut"
+            },
+            "type": "array",
+            "title": "Mappings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_email",
+          "mappings"
+        ],
+        "title": "MappingsListResponse"
+      },
+      "OwnAccountCreateRequest": {
+        "properties": {
+          "bank_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Bank Code"
+          },
+          "account_type": {
+            "type": "string",
+            "pattern": "^(CHECKING|SAVINGS|CREDIT_LINE|OTHER)$",
+            "title": "Account Type"
+          },
+          "account_number_masked": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 4,
+            "title": "Account Number Masked"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 3,
+            "title": "Currency",
+            "default": "USD"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bank_code",
+          "account_type",
+          "account_number_masked"
+        ],
+        "title": "OwnAccountCreateRequest"
+      },
+      "OwnAccountOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "account_type": {
+            "type": "string",
+            "title": "Account Type"
+          },
+          "account_number_masked": {
+            "type": "string",
+            "title": "Account Number Masked"
+          },
+          "last4": {
+            "type": "string",
+            "title": "Last4"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bank_code",
+          "account_type",
+          "account_number_masked",
+          "last4",
+          "currency",
+          "is_active",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "OwnAccountOut"
+      },
+      "OwnCardCreateRequest": {
+        "properties": {
+          "bank_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Bank Code"
+          },
+          "card_type": {
+            "type": "string",
+            "pattern": "^(DEBIT_CARD|CREDIT_CARD)$",
+            "title": "Card Type"
+          },
+          "card_number_masked": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 4,
+            "title": "Card Number Masked"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          },
+          "linked_own_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Own Account Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bank_code",
+          "card_type",
+          "card_number_masked"
+        ],
+        "title": "OwnCardCreateRequest"
+      },
+      "OwnCardOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "card_type": {
+            "type": "string",
+            "title": "Card Type"
+          },
+          "card_number_masked": {
+            "type": "string",
+            "title": "Card Number Masked"
+          },
+          "last4": {
+            "type": "string",
+            "title": "Last4"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          },
+          "linked_own_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Own Account Id"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at_utc": {
+            "type": "string",
+            "title": "Created At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bank_code",
+          "card_type",
+          "card_number_masked",
+          "last4",
+          "is_active",
+          "created_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "OwnCardOut"
+      },
+      "ReconcileRequest": {
+        "properties": {
+          "account_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Email"
+          },
+          "bank_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bank Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReconcileRequest"
+      },
+      "ReconciliationReportOut": {
+        "properties": {
+          "total_evaluated": {
+            "type": "integer",
+            "title": "Total Evaluated"
+          },
+          "internal_own": {
+            "type": "integer",
+            "title": "Internal Own"
+          },
+          "external_outflow": {
+            "type": "integer",
+            "title": "External Outflow"
+          },
+          "external_inflow": {
+            "type": "integer",
+            "title": "External Inflow"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown"
+          },
+          "ambiguous_matches": {
+            "type": "integer",
+            "title": "Ambiguous Matches"
+          },
+          "updated_rows": {
+            "type": "integer",
+            "title": "Updated Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_evaluated",
+          "internal_own",
+          "external_outflow",
+          "external_inflow",
+          "unknown",
+          "ambiguous_matches",
+          "updated_rows"
+        ],
+        "title": "ReconciliationReportOut"
+      },
+      "SkippedEmailOut": {
+        "properties": {
+          "email_id": {
+            "type": "string",
+            "title": "Email Id"
+          },
+          "label_id": {
+            "type": "string",
+            "title": "Label Id"
+          },
+          "label_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Name"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "validation_status": {
+            "type": "string",
+            "title": "Validation Status"
+          },
+          "notification_type": {
+            "type": "string",
+            "title": "Notification Type"
+          },
+          "is_transactional": {
+            "type": "boolean",
+            "title": "Is Transactional"
+          },
+          "cleaning_status": {
+            "type": "string",
+            "title": "Cleaning Status"
+          },
+          "parse_status": {
+            "type": "string",
+            "title": "Parse Status"
+          },
+          "parse_errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Parse Errors"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "sender": {
+            "type": "string",
+            "title": "Sender"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "email_date_iso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Date Iso"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email_id",
+          "label_id",
+          "bank_code",
+          "validation_status",
+          "notification_type",
+          "is_transactional",
+          "cleaning_status",
+          "parse_status",
+          "parse_errors",
+          "parser_version",
+          "sender",
+          "subject",
+          "snippet"
+        ],
+        "title": "SkippedEmailOut"
+      },
+      "SkippedEmailsResponse": {
+        "properties": {
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedEmailOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_email",
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "title": "SkippedEmailsResponse"
+      },
+      "SkippedLabelInCheckOut": {
+        "properties": {
+          "label_id": {
+            "type": "string",
+            "title": "Label Id"
+          },
+          "label_name": {
+            "type": "string",
+            "title": "Label Name"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label_id",
+          "label_name",
+          "reason"
+        ],
+        "title": "SkippedLabelInCheckOut"
+      },
+      "SummaryResponse": {
+        "properties": {
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
+          },
+          "total_transactions": {
+            "type": "integer",
+            "title": "Total Transactions"
+          },
+          "totals_by_currency_direction": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Totals By Currency Direction"
+          },
+          "totals_excluding_internal": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Totals Excluding Internal"
+          },
+          "totals_by_relationship": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Totals By Relationship"
+          },
+          "counts_by_transaction_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts By Transaction Type"
+          },
+          "email_status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Email Status Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_email",
+          "total_transactions",
+          "totals_by_currency_direction",
+          "totals_excluding_internal",
+          "totals_by_relationship",
+          "counts_by_transaction_type",
+          "email_status_counts"
+        ],
+        "title": "SummaryResponse"
+      },
+      "SyncCheckLabelReportOut": {
+        "properties": {
+          "label_id": {
+            "type": "string",
+            "title": "Label Id"
+          },
+          "label_name": {
+            "type": "string",
+            "title": "Label Name"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "discovered_ids": {
+            "type": "integer",
+            "title": "Discovered Ids"
+          },
+          "skipped_already_processed": {
+            "type": "integer",
+            "title": "Skipped Already Processed"
+          },
+          "skipped_conflicts": {
+            "type": "integer",
+            "title": "Skipped Conflicts"
+          },
+          "fetched_and_processed": {
+            "type": "integer",
+            "title": "Fetched And Processed"
+          },
+          "new_transactions": {
+            "type": "integer",
+            "title": "New Transactions"
+          },
+          "non_transactional": {
+            "type": "integer",
+            "title": "Non Transactional"
+          },
+          "errors_count": {
+            "type": "integer",
+            "title": "Errors Count"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label_id",
+          "label_name",
+          "bank_code",
+          "status",
+          "discovered_ids",
+          "skipped_already_processed",
+          "skipped_conflicts",
+          "fetched_and_processed",
+          "new_transactions",
+          "non_transactional",
+          "errors_count"
+        ],
+        "title": "SyncCheckLabelReportOut"
+      },
+      "SyncCheckNewRequest": {
+        "properties": {
+          "account_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Email"
+          },
+          "label_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SyncCheckNewRequest"
+      },
+      "SyncCheckNewResponse": {
+        "properties": {
+          "checked_at_utc": {
+            "type": "string",
+            "title": "Checked At Utc"
+          },
+          "in_progress": {
+            "type": "boolean",
+            "title": "In Progress",
+            "default": false
+          },
+          "has_updates": {
+            "type": "boolean",
+            "title": "Has Updates"
+          },
+          "new_transactions": {
+            "type": "integer",
+            "title": "New Transactions"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "skipped_labels": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedLabelInCheckOut"
+            },
+            "type": "array",
+            "title": "Skipped Labels"
+          },
+          "label_reports": {
+            "items": {
+              "$ref": "#/components/schemas/SyncCheckLabelReportOut"
+            },
+            "type": "array",
+            "title": "Label Reports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checked_at_utc",
+          "has_updates",
+          "new_transactions",
+          "skipped",
+          "skipped_labels",
+          "label_reports"
+        ],
+        "title": "SyncCheckNewResponse"
+      },
+      "SyncJobCancelResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "cancel_requested",
+          "status"
+        ],
+        "title": "SyncJobCancelResponse"
+      },
+      "SyncJobCreateRequest": {
+        "properties": {
+          "label_id": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Label Id"
+          },
+          "label_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Name"
+          },
+          "bank_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Bank Code"
+          },
+          "account_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Email"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "incremental",
+              "backfill",
+              "auto"
+            ],
+            "title": "Mode",
+            "default": "auto"
+          },
+          "max_batches": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Batches",
+            "default": 1
+          },
+          "allow_bank_reassignment": {
+            "type": "boolean",
+            "title": "Allow Bank Reassignment",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label_id",
+          "bank_code"
+        ],
+        "title": "SyncJobCreateRequest",
+        "description": "Solicitud para encolar un job de sincronizacion (batch_size fijo en 50 en servidor)."
+      },
+      "SyncJobOut": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "label_mapping_id": {
+            "type": "integer",
+            "title": "Label Mapping Id"
+          },
+          "label_id": {
+            "type": "string",
+            "title": "Label Id"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "batch_size": {
+            "type": "integer",
+            "title": "Batch Size"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "batch_number": {
+            "type": "integer",
+            "title": "Batch Number"
+          },
+          "discovered_ids": {
+            "type": "integer",
+            "title": "Discovered Ids"
+          },
+          "skipped_already_processed": {
+            "type": "integer",
+            "title": "Skipped Already Processed"
+          },
+          "skipped_conflicts": {
+            "type": "integer",
+            "title": "Skipped Conflicts"
+          },
+          "fetched_and_processed": {
+            "type": "integer",
+            "title": "Fetched And Processed"
+          },
+          "new_transactions": {
+            "type": "integer",
+            "title": "New Transactions"
+          },
+          "non_transactional": {
+            "type": "integer",
+            "title": "Non Transactional"
+          },
+          "errors_count": {
+            "type": "integer",
+            "title": "Errors Count"
+          },
+          "backfill_completed": {
+            "type": "boolean",
+            "title": "Backfill Completed"
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "started_at_utc": {
+            "type": "string",
+            "title": "Started At Utc"
+          },
+          "finished_at_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At Utc"
+          },
+          "updated_at_utc": {
+            "type": "string",
+            "title": "Updated At Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "account_id",
+          "label_mapping_id",
+          "label_id",
+          "bank_code",
+          "mode",
+          "batch_size",
+          "status",
+          "stage",
+          "batch_number",
+          "discovered_ids",
+          "skipped_already_processed",
+          "skipped_conflicts",
+          "fetched_and_processed",
+          "new_transactions",
+          "non_transactional",
+          "errors_count",
+          "backfill_completed",
+          "cancel_requested",
+          "started_at_utc",
+          "updated_at_utc"
+        ],
+        "title": "SyncJobOut"
+      },
+      "SyncJobsPageResponse": {
+        "properties": {
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SyncJobOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_email",
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "title": "SyncJobsPageResponse"
+      },
+      "TransactionDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "email_id": {
+            "type": "string",
+            "title": "Email Id"
+          },
+          "item_index": {
+            "type": "integer",
+            "title": "Item Index"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "bank_name": {
+            "type": "string",
+            "title": "Bank Name"
+          },
+          "notification_type": {
+            "type": "string",
+            "title": "Notification Type"
+          },
+          "transaction_type": {
+            "type": "string",
+            "title": "Transaction Type"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "currency_source": {
+            "type": "string",
+            "title": "Currency Source"
+          },
+          "source_account_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Account Masked"
+          },
+          "destination_account_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Account Masked"
+          },
+          "destination_bank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Bank"
+          },
+          "card_number_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Number Masked"
+          },
+          "merchant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant"
+          },
+          "atm_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atm Location"
+          },
+          "service_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Provider"
+          },
+          "service_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Reference"
+          },
+          "base_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Amount"
+          },
+          "fee_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Amount"
+          },
+          "beneficiary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beneficiary"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "transaction_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Date"
+          },
+          "transaction_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Time"
+          },
+          "email_date_iso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Date Iso"
+          },
+          "source_own_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Own Account Id"
+          },
+          "destination_own_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Own Account Id"
+          },
+          "own_card_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Card Id"
+          },
+          "account_relationship": {
+            "type": "string",
+            "title": "Account Relationship"
+          },
+          "is_internal_transfer": {
+            "type": "boolean",
+            "title": "Is Internal Transfer"
+          },
+          "email_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Subject"
+          },
+          "email_sender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Sender"
+          },
+          "email_snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Snippet"
+          },
+          "mapping_label_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping Label Id"
+          },
+          "mapping_label_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping Label Name"
+          },
+          "email_parse_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Parse Status"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "sanitized_clean_content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sanitized Clean Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "email_id",
+          "item_index",
+          "bank_code",
+          "bank_name",
+          "notification_type",
+          "transaction_type",
+          "direction",
+          "amount",
+          "currency",
+          "currency_source",
+          "account_relationship",
+          "is_internal_transfer",
+          "parser_version"
+        ],
+        "title": "TransactionDetailOut"
+      },
+      "TransactionItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "account_id": {
+            "type": "integer",
+            "title": "Account Id"
+          },
+          "email_id": {
+            "type": "string",
+            "title": "Email Id"
+          },
+          "item_index": {
+            "type": "integer",
+            "title": "Item Index"
+          },
+          "bank_code": {
+            "type": "string",
+            "title": "Bank Code"
+          },
+          "bank_name": {
+            "type": "string",
+            "title": "Bank Name"
+          },
+          "notification_type": {
+            "type": "string",
+            "title": "Notification Type"
+          },
+          "transaction_type": {
+            "type": "string",
+            "title": "Transaction Type"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "currency_source": {
+            "type": "string",
+            "title": "Currency Source"
+          },
+          "source_account_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Account Masked"
+          },
+          "destination_account_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Account Masked"
+          },
+          "destination_bank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Bank"
+          },
+          "card_number_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Number Masked"
+          },
+          "merchant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchant"
+          },
+          "atm_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atm Location"
+          },
+          "service_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Provider"
+          },
+          "service_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Reference"
+          },
+          "base_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Amount"
+          },
+          "fee_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Amount"
+          },
+          "beneficiary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beneficiary"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "transaction_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Date"
+          },
+          "transaction_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Time"
+          },
+          "email_date_iso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Date Iso"
+          },
+          "source_own_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Own Account Id"
+          },
+          "destination_own_account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Own Account Id"
+          },
+          "own_card_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Card Id"
+          },
+          "account_relationship": {
+            "type": "string",
+            "title": "Account Relationship"
+          },
+          "is_internal_transfer": {
+            "type": "boolean",
+            "title": "Is Internal Transfer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "email_id",
+          "item_index",
+          "bank_code",
+          "bank_name",
+          "notification_type",
+          "transaction_type",
+          "direction",
+          "amount",
+          "currency",
+          "currency_source",
+          "account_relationship",
+          "is_internal_transfer"
+        ],
+        "title": "TransactionItemOut"
+      },
+      "TransactionsPageResponse": {
+        "properties": {
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_email",
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "title": "TransactionsPageResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+# Entorno virtual
+.venv/
+venv/
+
+# Credenciales y tokens
+credentials/
+credentials.json
+token.json
+client_secret*.json
+.env
+.env.*
+
+# Archivos de Python
+__pycache__/
+*.py[cod]
+
+# Herramientas de desarrollo
+.pytest_cache/
+.ruff_cache/
+.vscode/
+
+# Información sensible
+*.eml
+*.mbox
+*.log
+*.csv
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+exports/
